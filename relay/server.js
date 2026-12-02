@@ -52,9 +52,18 @@ function deliver(mailbox, rid, item) {
 
 // Plain HTTP only answers Render's health check; everything real happens over the WebSocket.
 const server = http.createServer((req, res) => {
-  const ok = req.url === '/healthz';
-  res.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain' });
-  res.end(ok ? 'ok' : '');
+  const path = (req.url || '/').split('?')[0];
+  if (path === '/healthz') {
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    return res.end('ok');
+  }
+  if (path === '/') {
+    // No data is shown here: this relay holds only encrypted messages, in memory.
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+    return res.end('hellogf relay is running.\nIt passes end-to-end encrypted messages only and stores nothing.\nUse this address in the app as wss://' + (req.headers.host || '') + '\n');
+  }
+  res.writeHead(404, { 'content-type': 'text/plain' });
+  res.end('');
 });
 const wss = new WebSocketServer({ server, maxPayload: MAX_ENVELOPE + 1024 });
 server.listen(PORT, '0.0.0.0');
