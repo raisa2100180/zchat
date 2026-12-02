@@ -46,6 +46,13 @@ export class RelayClient {
 
   private open(): void {
     this.h.onState('connecting');
+    // Wake a sleeping free-tier host: a plain HTTPS GET starts it; the WebSocket retries until it is up.
+    try {
+      const http = this.url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '') + '/healthz';
+      void fetch(http).catch(() => {});
+    } catch {
+      /* best effort */
+    }
     const ws = new WebSocket(this.url);
     this.ws = ws;
 
