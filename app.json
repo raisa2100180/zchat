@@ -51,7 +51,7 @@
       "expo-local-authentication"
     ],
     "extra": {
-      "relayUrl": "wss://relay.example.com",
+      "relayUrl": "wss://hellogf-relay.onrender.com",
       "eas": {
         "projectId": "5e58430e-d965-41c4-8dea-f37054f523ac"
       }
