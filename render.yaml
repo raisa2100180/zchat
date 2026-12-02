@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: hellogf-relay
+    runtime: node
+    rootDir: relay
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    plan: free
+    autoDeploy: true
