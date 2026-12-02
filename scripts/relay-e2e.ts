@@ -3,7 +3,7 @@ import WebSocket from 'ws';
 import { encodeBase64 } from 'tweetnacl-util';
 import { generateIdentity, mailboxId, open, seal, signChallenge, Identity } from '../src/crypto/e2e';
 
-const URL = 'ws://localhost:8099';
+const URL = process.env.RELAY_URL ?? 'ws://localhost:8099';
 function client(id: Identity, onMsg: (data: string) => void): Promise<WebSocket> {
   return new Promise((res) => {
     const ws = new WebSocket(URL);
@@ -33,13 +33,16 @@ function client(id: Identity, onMsg: (data: string) => void): Promise<WebSocket>
   const again: string[] = [];
   await client(b, (d) => again.push(d)); await new Promise((r) => setTimeout(r, 400));
   assert.equal(again.length, 0);
-  // 3. bad signature is rejected
-  const bad = await new Promise<boolean>((r) => {
+  // 3. bad signature is rejected: never reaches 'ready', and the socket gets closed
+  const res = await new Promise<{ ready: boolean; closed: boolean }>((r) => {
+    let ready = false, closed = false;
     const ws = new WebSocket(URL);
-    ws.on('message', (raw) => { const m = JSON.parse(raw.toString()); if (m.t === 'challenge') ws.send(JSON.stringify({ t: 'auth', pk: mailboxId(a.signPk), sig: signChallenge(b, m.nonce) })); });
-    ws.on('close', () => r(true)); setTimeout(() => r(false), 2000);
+    ws.on('message', (raw) => { const m = JSON.parse(raw.toString()); if (m.t === 'ready') ready = true; if (m.t === 'challenge') ws.send(JSON.stringify({ t: 'auth', pk: mailboxId(a.signPk), sig: signChallenge(b, m.nonce) })); });
+    ws.on('close', () => { closed = true; });
+    setTimeout(() => r({ ready, closed }), 8000);
   });
-  assert.ok(bad);
+  assert.equal(res.ready, false);
+  assert.equal(res.closed, true);
   console.log('RELAY E2E PASSED');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

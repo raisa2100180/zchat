@@ -36,6 +36,12 @@ function notifyOffline(mailbox) {
     .catch(() => {});
 }
 
+// Graceful close frame first (survives proxies), hard terminate shortly after.
+function drop(ws) {
+  try { ws.close(4401, "unauthorized"); } catch {}
+  setTimeout(() => ws.terminate(), 1000);
+}
+
 const b64 = (s) => Buffer.from(s, 'base64');
 const validMailbox = (s) => typeof s === 'string' && s.length === 44 && b64(s).length === 32;
 
@@ -58,23 +64,23 @@ wss.on('connection', (ws) => {
   let mailbox = null;
   let tokens = RATE_PER_SEC;
   const refill = setInterval(() => (tokens = RATE_PER_SEC), 1000);
-  const authTimeout = setTimeout(() => !mailbox && ws.terminate(), 10_000);
+  const authTimeout = setTimeout(() => !mailbox && drop(ws), 10_000);
 
   ws.send(JSON.stringify({ t: 'challenge', nonce }));
 
   ws.on('message', (raw) => {
-    if (--tokens < 0) return ws.terminate();
+    if (--tokens < 0) return drop(ws);
     let m;
     try { m = JSON.parse(raw.toString()); } catch { return; }
 
     if (!mailbox) {
-      if (m.t !== 'auth' || !validMailbox(m.pk) || typeof m.sig !== 'string') return ws.terminate();
+      if (m.t !== 'auth' || !validMailbox(m.pk) || typeof m.sig !== 'string') return drop(ws);
       const ok = nacl.sign.detached.verify(
         Buffer.from('hellogf-relay-v1:' + nonce),
         b64(m.sig),
         b64(m.pk),
       );
-      if (!ok) return ws.terminate();
+      if (!ok) return drop(ws);
       mailbox = m.pk;
       clearTimeout(authTimeout);
       online.get(mailbox)?.terminate(); // one live session per mailbox
